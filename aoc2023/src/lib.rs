@@ -1,4 +1,4 @@
-#![feature(array_windows, ascii_char, iter_array_chunks)]
+#![feature(ascii_char, iter_array_chunks)]
 pub mod day01;
 pub mod day02;
 pub mod day03;

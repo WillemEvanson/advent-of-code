@@ -48,7 +48,7 @@ pub fn solve(input: &str) -> Solution {
             {
                 if let Some((x, y)) = grid
                     .get_at(tile_x, tile_y)
-                    .and_then(|tile| (tile.first_offset().zip(tile.second_offset())))
+                    .and_then(|tile| tile.first_offset().zip(tile.second_offset()))
                 {
                     if let Some((new_x, new_y)) = grid.get_offset(tile_x, tile_y, x.0, x.1) {
                         if new_x == start_x && new_y == start_y {
@@ -70,7 +70,7 @@ pub fn solve(input: &str) -> Solution {
             {
                 if let Some((x, y)) = grid
                     .get_at(tile_x, tile_y)
-                    .and_then(|tile| (tile.first_offset().zip(tile.second_offset())))
+                    .and_then(|tile| tile.first_offset().zip(tile.second_offset()))
                 {
                     if let Some((new_x, new_y)) = grid.get_offset(tile_x, tile_y, x.0, x.1) {
                         if new_x == start_x && new_y == start_y {

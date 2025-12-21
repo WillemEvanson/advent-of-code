@@ -60,7 +60,7 @@ pub fn solve(input: &str) -> Solution {
 fn solve_equation(ax: u64, ay: u64, bx: u64, by: u64, px: u64, py: u64) -> Option<(u64, u64)> {
     let numerator = (py * ax).abs_diff(px * ay);
     let denominator = (by * ax).abs_diff(bx * ay);
-    if numerator % denominator != 0 {
+    if !numerator.is_multiple_of(denominator) {
         return None;
     }
 

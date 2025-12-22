@@ -1,3 +1,6 @@
+use std::collections::HashMap;
+
+use util::bit_set::BitSet;
 use util::Solution;
 
 pub fn solve(input: &str) -> Solution {
@@ -12,7 +15,7 @@ pub fn solve(input: &str) -> Solution {
             .map(|c| c == '#')
             .collect::<Vec<_>>();
 
-        let mut buttons = buttons
+        let buttons = buttons
             .trim()
             .split(' ')
             .map(|button| {
@@ -24,175 +27,123 @@ pub fn solve(input: &str) -> Solution {
             })
             .collect::<Vec<_>>();
 
-        {
-            let mut presses = 1;
-            let mut next = Vec::new();
-            let mut current = vec![vec![false; to_hit.len()]];
-            'outer: while !current.is_empty() {
-                while let Some(state) = current.pop() {
-                    for activations in buttons.iter() {
-                        let mut updated = state.clone();
-                        for &activation in activations.iter() {
-                            updated[activation] = !updated[activation];
-                        }
+        let mut button_combos = Vec::new();
+        let mut stack = vec![(
+            0,
+            0,
+            BitSet::new(to_hit.len() as u32),
+            vec![0u16; to_hit.len()],
+        )];
+        while let Some((idx, pressed, lights, joltages)) = stack.pop() {
+            if idx == buttons.len() {
+                button_combos.push((pressed, lights, joltages));
+                continue;
+            }
 
-                        if updated == to_hit {
-                            part1 += presses;
-                            break 'outer;
-                        }
+            let mut new_lights = lights.clone();
+            let mut new_joltages = joltages.clone();
+            for &activation in buttons[idx].iter() {
+                new_lights.toggle(activation as u32);
+                new_joltages[activation] += 1;
+            }
 
-                        next.push(updated);
-                    }
-                }
-                std::mem::swap(&mut current, &mut next);
-                presses += 1;
+            stack.push((idx + 1, pressed + 1, new_lights, new_joltages));
+            stack.push((idx + 1, pressed, lights, joltages));
+        }
+        button_combos.sort_by_key(|(pressed, _, _)| u16::MAX - *pressed);
+        button_combos.remove(button_combos.len() - 1);
+
+        // Part 1
+        for (pressed, lights, _) in button_combos.iter().rev() {
+            if lights
+                .iter()
+                .zip(to_hit.iter())
+                .all(|(on, target)| on == *target)
+            {
+                part1 += *pressed as u64;
+                break;
             }
         }
 
-        let target_joltage = remainder[..remainder.len() - 1]
+        // Part 2
+        let target_joltages = remainder[..remainder.len() - 1]
             .split(',')
             .map(|num| num.parse::<u16>().unwrap())
             .collect::<Vec<u16>>();
 
-        let mut joltage_affecters = vec![0; target_joltage.len()];
-        for button in buttons.iter() {
-            for &activation in button {
-                joltage_affecters[activation] += 1;
-            }
+        let mut button_map: HashMap<BitSet, Vec<(u16, Vec<u16>)>> = HashMap::new();
+        for (pressed, lights, joltages) in button_combos {
+            button_map
+                .entry(lights)
+                .or_default()
+                .push((pressed, joltages));
         }
-
-        let min_ref = *joltage_affecters.iter().min().unwrap();
-        buttons.sort_by_key(|vec| {
-            let mut score = 0;
-            for &activation in vec.iter() {
-                if joltage_affecters[activation] == min_ref {
-                    score += 1;
-                }
-            }
-            score * 100 + vec.len()
-        });
-        buttons.reverse();
-
-        let max_buttons = *target_joltage.iter().max().unwrap();
 
         let mut best = u64::MAX;
-        let mut stack = vec![(vec![0; buttons.len()], 0, max_buttons)];
-        while let Some((buttons_pressed, idx, idx_max)) = stack.pop() {
-            let mut presses = 0;
-            let mut joltage = vec![0; target_joltage.len()];
-            for (i, &count) in buttons_pressed.iter().enumerate() {
-                for &activation in buttons[i].iter() {
-                    joltage[activation] += count;
-                }
-                presses += count as u64;
-            }
-
-            if presses >= best || lower_bound(&buttons_pressed, &buttons, &target_joltage) >= best {
+        let mut cache = HashMap::new();
+        let mut stack = vec![(0, target_joltages.clone(), 0)];
+        while let Some((presses, joltages, depth)) = stack.pop() {
+            if presses as u64 >= best {
                 continue;
             }
 
-            let mut too_big = false;
-            let mut found = true;
-            for i in 0..target_joltage.len() {
-                if joltage[i] != target_joltage[i] {
-                    found = false;
-
-                    if joltage[i] > target_joltage[i] {
-                        too_big = true;
-                        break;
-                    }
-                }
-            }
-
-            if found {
-                best = u64::min(best, presses);
+            let min_presses = 2u16.pow(depth) * *joltages.iter().max().unwrap();
+            if (presses + min_presses) as u64 >= best {
                 continue;
             }
 
-            if too_big {
-                continue;
-            }
-
-            // Branch
-            if buttons_pressed[idx] >= idx_max {
-                if idx + 1 == buttons.len() {
+            if !cache.contains_key(&joltages) {
+                cache.insert(joltages.clone(), presses);
+            } else {
+                let cost = cache.get_mut(&joltages).unwrap();
+                if presses >= *cost {
                     continue;
                 }
+                *cost = presses;
+            }
 
-                // Check that after moving on, we can get a proper solution. This may not be
-                // possible if the remaining buttons don't increment a necessary joltage.
-                let mut needed = Vec::new();
-                for i in 0..target_joltage.len() {
-                    if joltage[i] != target_joltage[i] {
-                        needed.push(i);
-                    }
+            if joltages.iter().all(|val| *val == 0) {
+                best = u64::min(best, presses as u64);
+                continue;
+            }
+
+            let mut need_toggled = BitSet::new(target_joltages.len() as u32);
+            for i in 0..joltages.len() {
+                if joltages[i] % 2 != 0 {
+                    need_toggled.set(i as u32);
                 }
+            }
 
-                for button in buttons.iter().skip(idx + 1) {
-                    for &activation in button.iter() {
-                        if let Some(i) = needed.iter().position(|idx| *idx == activation) {
-                            needed.remove(i);
+            if let Some(diffs) = button_map.get(&need_toggled) {
+                'combos: for (pressed, joltage_diffs) in diffs {
+                    let mut new_joltages = joltages.clone();
+                    for i in 0..new_joltages.len() {
+                        if let Some(new) = new_joltages[i].checked_sub(joltage_diffs[i]) {
+                            new_joltages[i] = new / 2;
+                        } else {
+                            continue 'combos;
                         }
                     }
+
+                    stack.push((presses + 2u16.pow(depth) * pressed, new_joltages, depth + 1));
                 }
-
-                if !needed.is_empty() {
-                    needed.clear();
-                    continue;
-                }
-
-                let start = 0;
-                let end = max_buttons;
-                let range = end - start;
-                let middle = start + range / 2;
-
-                let mut buttons_pressed2 = buttons_pressed.clone();
-                buttons_pressed2[idx + 1] = middle + 1;
-                if lower_bound(&buttons_pressed2, &buttons, &target_joltage) < best {
-                    stack.push((buttons_pressed2, idx + 1, end));
-                }
-
-                stack.push((buttons_pressed, idx + 1, middle));
-            } else {
-                let start = buttons_pressed[idx];
-                let end = idx_max;
-                let range = end - start;
-                let middle = start + range / 2;
-
-                let mut buttons_pressed2 = buttons_pressed.clone();
-                buttons_pressed2[idx] = middle + 1;
-                if lower_bound(&buttons_pressed2, &buttons, &target_joltage) < best {
-                    stack.push((buttons_pressed2, idx, end));
-                }
-
-                stack.push((buttons_pressed, idx, middle));
             }
-        }
 
+            // The joltage values aren't even, so we can't divide them by two.
+            if need_toggled.count() != 0 {
+                continue;
+            }
+
+            // We know that the joltages are even. We can now divide by two and repeat.
+            let mut new_joltages = joltages;
+            for joltage in new_joltages.iter_mut() {
+                *joltage /= 2;
+            }
+
+            stack.push((presses, new_joltages, depth + 1));
+        }
         part2 += best;
     }
 
     Solution::from((part1, part2))
-}
-
-fn lower_bound(buttons_pressed: &[u16], buttons: &[Vec<usize>], target_joltage: &[u16]) -> u64 {
-    let mut presses = 0;
-    let mut joltage = vec![0; target_joltage.len()];
-    for (i, &count) in buttons_pressed.iter().enumerate() {
-        for &activation in buttons[i].iter() {
-            joltage[activation] += count;
-        }
-        presses += count as u64;
-    }
-
-    // Really basic lower bound
-    let mut remaining = 0;
-    for i in 0..target_joltage.len() {
-        remaining = u64::max(
-            remaining,
-            (target_joltage[i].saturating_sub(joltage[i])) as u64,
-        );
-    }
-
-    presses + remaining
 }

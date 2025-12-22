@@ -60,6 +60,20 @@ impl BitSet {
         self.bits[word_idx as usize] &= !(1 << bit_idx);
     }
 
+    #[inline(always)]
+    pub fn toggle(&mut self, i: u32) {
+        assert!(
+            i < self.len,
+            "index out of bounds: the len is {} but the index is {}",
+            self.len,
+            i
+        );
+        let word_idx = i / Self::BITS;
+        let bit_idx = i % Self::BITS;
+
+        self.bits[word_idx as usize] ^= 1 << bit_idx;
+    }
+
     // Unsets every bit in the set.
     #[inline(always)]
     pub fn clear(&mut self) {
